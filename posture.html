@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Posture Pal</title>
+<style>
+  :root{
+    --bg:#0E1420; --panel:#182233; --ink:#F2F6FC; --muted:#8FA0B8;
+    --good:#4ADE80; --warn:#FBBF24; --bad:#FB7185; --accent:#7DD3FC;
+    --ring:var(--good);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;background:var(--bg);color:var(--ink);
+    font-family:ui-rounded,-apple-system,"SF Pro Rounded","Segoe UI",system-ui,sans-serif;
+    overflow:hidden;overscroll-behavior:none}
+  button{font:inherit;border:0;cursor:pointer}
+
+  #app{height:100%;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+
+  /* top bar */
+  #topbar{display:flex;align-items:center;justify-content:space-between;padding:10px 16px;gap:8px}
+  #topbar .brand{font-weight:800;font-size:17px;letter-spacing:.2px}
+  #stats{display:flex;gap:14px;font-variant-numeric:tabular-nums}
+  .stat{text-align:right;line-height:1.1}
+  .stat b{font-size:16px;display:block}
+  .stat span{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+  #gearBtn{background:var(--panel);color:var(--ink);width:36px;height:36px;border-radius:12px;font-size:16px}
+
+  /* camera stage — the glowing ring is the whole point */
+  #stage{position:relative;flex:1;margin:4px 14px 10px;border-radius:26px;overflow:hidden;
+    background:#000;box-shadow:0 0 0 4px var(--ring),0 0 34px 4px color-mix(in srgb,var(--ring) 55%,transparent);
+    transition:box-shadow .4s ease}
+  #video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+  #overlay{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)}
+  #stage.flash{animation:flash .55s ease infinite alternate}
+  @keyframes flash{from{box-shadow:0 0 0 4px var(--ring),0 0 34px 4px color-mix(in srgb,var(--ring) 55%,transparent)}
+                   to{box-shadow:0 0 0 9px var(--ring),0 0 60px 10px color-mix(in srgb,var(--ring) 80%,transparent)}}
+
+  /* status pill inside stage */
+  #status{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);
+    background:rgba(10,14,22,.72);backdrop-filter:blur(8px);
+    padding:10px 18px;border-radius:999px;font-size:17px;font-weight:800;white-space:nowrap;
+    display:flex;align-items:center;gap:8px;max-width:92%}
+  #status .emoji{font-size:22px}
+
+  #calProgress{position:absolute;top:14px;left:50%;transform:translateX(-50%);
+    background:rgba(10,14,22,.72);backdrop-filter:blur(8px);padding:8px 16px;border-radius:999px;
+    font-size:14px;font-weight:700;display:none}
+
+  /* bottom controls */
+  #controls{display:flex;gap:10px;padding:0 14px 14px}
+  .btn{flex:1;padding:15px;border-radius:18px;font-weight:800;font-size:16px;color:#08131f;background:var(--accent)}
+  .btn.secondary{background:var(--panel);color:var(--ink)}
+  .btn:disabled{opacity:.4}
+
+  /* intro card */
+  #intro{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;
+    text-align:center;padding:28px;gap:14px;background:linear-gradient(180deg,rgba(14,20,32,.35),rgba(14,20,32,.85))}
+  #intro h1{font-size:30px;font-weight:900}
+  #intro p{color:#d7e2f2;font-size:15px;max-width:320px;line-height:1.5}
+  #intro .privacy{font-size:12px;color:var(--muted)}
+
+  /* settings sheet */
+  #sheet{position:fixed;left:0;right:0;bottom:-100%;background:var(--panel);border-radius:24px 24px 0 0;
+    padding:22px 22px calc(22px + env(safe-area-inset-bottom));transition:bottom .3s ease;z-index:30;
+    box-shadow:0 -10px 40px rgba(0,0,0,.5)}
+  #sheet.open{bottom:0}
+  #sheet h2{font-size:18px;margin-bottom:14px}
+  .row{display:flex;justify-content:space-between;align-items:center;padding:11px 0;gap:14px;font-size:15px}
+  .row small{display:block;color:var(--muted);font-size:12px;margin-top:2px}
+  input[type=range]{width:150px;accent-color:var(--accent)}
+  .switch{position:relative;width:50px;height:30px;flex:none}
+  .switch input{opacity:0;width:0;height:0}
+  .knob{position:absolute;inset:0;background:#31405a;border-radius:999px;transition:.2s}
+  .knob:before{content:"";position:absolute;width:24px;height:24px;border-radius:50%;background:#fff;top:3px;left:3px;transition:.2s}
+  .switch input:checked + .knob{background:var(--good)}
+  .switch input:checked + .knob:before{transform:translateX(20px)}
+  #closeSheet{width:100%;margin-top:14px;padding:13px;border-radius:14px;background:#243149;color:var(--ink);font-weight:700}
+
+  #err{position:fixed;top:14px;left:14px;right:14px;background:var(--bad);color:#1b0a10;padding:12px 16px;
+    border-radius:14px;font-weight:700;font-size:14px;display:none;z-index:40}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div class="brand">🦒 Posture Pal</div>
+    <div id="stats">
+      <div class="stat"><b id="pct">–</b><span>good</span></div>
+      <div class="stat"><b id="streak">–</b><span>streak</span></div>
+      <div class="stat"><b id="timer">0:00</b><span>session</span></div>
+    </div>
+    <button id="gearBtn" aria-label="Settings">⚙︎</button>
+  </div>
+
+  <div id="stage">
+    <video id="video" playsinline muted></video>
+    <canvas id="overlay"></canvas>
+    <div id="calProgress">Hold your best sitting… <span id="calPct">0%</span></div>
+    <div id="status"><span class="emoji">👋</span><span id="statusText">Ready when you are</span></div>
+
+    <div id="intro">
+      <h1>🦒 Posture Pal</h1>
+      <p>Prop the phone on the desk facing you, sit the way a tall giraffe would, and I'll cheer you on. If you start to slump, I'll let you know!</p>
+      <p class="privacy">Everything runs on this phone. No video is recorded or sent anywhere.</p>
+      <button class="btn" id="startBtn" style="flex:none;padding:15px 34px">Start camera</button>
+    </div>
+  </div>
+
+  <div id="controls">
+    <button class="btn secondary" id="calBtn" disabled>Calibrate</button>
+    <button class="btn" id="monBtn" disabled>Begin watching</button>
+  </div>
+</div>
+
+<div id="sheet">
+  <h2>Settings</h2>
+  <div class="row"><div>Sensitivity<small>Higher catches smaller slumps</small></div>
+    <input type="range" id="sens" min="1" max="10" value="5"></div>
+  <div class="row"><div>Patience<small>Seconds of slouching before an alert</small></div>
+    <input type="range" id="grace" min="2" max="15" value="5"></div>
+  <div class="row"><div>Alert sound</div>
+    <label class="switch"><input type="checkbox" id="soundOn" checked><span class="knob"></span></label></div>
+  <div class="row"><div>Voice reminders<small>Speaks "Sit up tall!"</small></div>
+    <label class="switch"><input type="checkbox" id="voiceOn"><span class="knob"></span></label></div>
+  <div class="row"><div>Show skeleton</div>
+    <label class="switch"><input type="checkbox" id="skelOn" checked><span class="knob"></span></label></div>
+  <button id="closeSheet">Done</button>
+</div>
+
+<div id="err"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-core@4.22.0/dist/tf-core.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-converter@4.22.0/dist/tf-converter.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs-backend-webgl@4.22.0/dist/tf-backend-webgl.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const video = $('video'), overlay = $('overlay'), ctx = overlay.getContext('2d');
+  const stage = $('stage');
+
+  let detector = null, running = false, mode = 'idle'; // idle | calibrating | monitoring
+  let baseline = null, calSamples = [];
+  let badSince = null, lastAlert = 0, alertActive = false;
+  let goodFrames = 0, totalFrames = 0, streakStart = null, bestStreak = 0;
+  let sessionStart = null, wakeLock = null, audioCtx = null;
+
+  const S = { sens: 5, grace: 5, sound: true, voice: false, skel: true };
+  $('sens').oninput  = e => S.sens  = +e.target.value;
+  $('grace').oninput = e => S.grace = +e.target.value;
+  $('soundOn').onchange = e => S.sound = e.target.checked;
+  $('voiceOn').onchange = e => S.voice = e.target.checked;
+  $('skelOn').onchange  = e => S.skel  = e.target.checked;
+  $('gearBtn').onclick   = () => $('sheet').classList.add('open');
+  $('closeSheet').onclick= () => $('sheet').classList.remove('open');
+
+  function err(msg){ const e=$('err'); e.textContent=msg; e.style.display='block'; setTimeout(()=>e.style.display='none',6000); }
+  function setRing(color){ document.documentElement.style.setProperty('--ring', color); }
+  function setStatus(emoji,text){ $('statusText').textContent=text; document.querySelector('#status .emoji').textContent=emoji; }
+
+  // ---------- audio ----------
+  function beep(){
+    if(!S.sound) return;
+    try{
+      audioCtx = audioCtx || new (window.AudioContext||window.webkitAudioContext)();
+      const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+      o.type='sine'; o.frequency.value=660;
+      g.gain.setValueAtTime(.0001,audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(.4,audioCtx.currentTime+.02);
+      g.gain.exponentialRampToValueAtTime(.0001,audioCtx.currentTime+.5);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime+.55);
+    }catch(_){}
+  }
+  function speak(t){
+    if(!S.voice || !window.speechSynthesis) return;
+    const u=new SpeechSynthesisUtterance(t); u.rate=.95; speechSynthesis.speak(u);
+  }
+  function chime(){ // happy two-note when posture is fixed
+    if(!S.sound || !audioCtx) return;
+    [523,784].forEach((f,i)=>{
+      const o=audioCtx.createOscillator(), g=audioCtx.createGain();
+      o.frequency.value=f; g.gain.setValueAtTime(.0001,audioCtx.currentTime+i*.12);
+      g.gain.exponentialRampToValueAtTime(.25,audioCtx.currentTime+i*.12+.02);
+      g.gain.exponentialRampToValueAtTime(.0001,audioCtx.currentTime+i*.12+.25);
+      o.connect(g).connect(audioCtx.destination);
+      o.start(audioCtx.currentTime+i*.12); o.stop(audioCtx.currentTime+i*.12+.3);
+    });
+  }
+
+  // ---------- camera + model ----------
+  $('startBtn').onclick = async () => {
+    $('startBtn').disabled = true; $('startBtn').textContent = 'Loading…';
+    try{
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video:{ facingMode:'user', width:{ideal:640}, height:{ideal:480} }, audio:false });
+      video.srcObject = stream; await video.play();
+      overlay.width = video.videoWidth; overlay.height = video.videoHeight;
+
+      await tf.setBackend('webgl'); await tf.ready();
+      detector = await poseDetection.createDetector(
+        poseDetection.SupportedModels.MoveNet,
+        { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING });
+
+      try{ wakeLock = await navigator.wakeLock?.request('screen'); }catch(_){}
+      document.addEventListener('visibilitychange', async ()=>{
+        if(document.visibilityState==='visible'){ try{ wakeLock=await navigator.wakeLock?.request('screen'); }catch(_){} }
+      });
+
+      $('intro').style.display='none';
+      $('calBtn').disabled=false;
+      setStatus('🎯','Tap Calibrate, then sit your very best');
+      running=true; loop();
+    }catch(e){
+      err('Camera failed: '+e.message+' — make sure the page is on https and camera access is allowed.');
+      $('startBtn').disabled=false; $('startBtn').textContent='Start camera';
+    }
+  };
+
+  // ---------- pose helpers ----------
+  const KP = {}; // name -> point for latest frame
+  function grab(pose){
+    for(const k of pose.keypoints) KP[k.name]=k;
+    const need=['left_ear','right_ear','left_shoulder','right_shoulder','nose'];
+    return need.every(n=>KP[n] && KP[n].score>0.3);
+  }
+  function metrics(){
+    const le=KP.left_ear, re=KP.right_ear, ls=KP.left_shoulder, rs=KP.right_shoulder;
+    const earMidY=(le.y+re.y)/2, shMidY=(ls.y+rs.y)/2;
+    const shW=Math.hypot(ls.x-rs.x, ls.y-rs.y) || 1;
+    return {
+      headHeight:(shMidY-earMidY)/shW,                 // shrinks when slumping / head drops
+      lean: shW,                                        // grows when leaning into the camera
+      tilt: Math.atan2(re.y-le.y, re.x-le.x)*180/Math.PI // head tilt, degrees
+    };
+  }
+
+  function judge(m){
+    if(!baseline) return {good:true, why:''};
+    const sensF = 0.10 + (10-S.sens)*0.018;   // sens 10 → 10% drop triggers; sens 1 → ~26%
+    const leanF = 1.18 + (10-S.sens)*0.02;
+    const tiltMax = 10 + (10-S.sens)*1.2;
+    if(m.headHeight < baseline.headHeight*(1-sensF)) return {good:false, why:'slump'};
+    if(m.lean > baseline.lean*leanF)                 return {good:false, why:'lean'};
+    if(Math.abs(m.tilt-baseline.tilt) > tiltMax)     return {good:false, why:'tilt'};
+    return {good:true, why:''};
+  }
+
+  // ---------- calibration ----------
+  $('calBtn').onclick = () => {
+    calSamples=[]; mode='calibrating';
+    $('calProgress').style.display='block';
+    setRing('var(--accent)'); setStatus('🦒','Sit tall like a giraffe!');
+    beep(); // also unlocks audio on iOS from a user gesture
+  };
+
+  // ---------- monitoring ----------
+  $('monBtn').onclick = () => {
+    mode='monitoring';
+    sessionStart = sessionStart || Date.now();
+    goodFrames=0; totalFrames=0; streakStart=Date.now(); bestStreak=0;
+    setStatus('🌟',"Watching — you've got this!");
+    $('monBtn').textContent='Watching…'; $('monBtn').disabled=true;
+  };
+
+  const MESSAGES = {
+    slump:['Sit up tall! 🦒','Stretch up like a giraffe!','Lift that head up! ⬆️'],
+    lean:['Scoot back a little! ↩️','Too close — lean back!','Give the desk some space!'],
+    tilt:['Straighten your head! 🙂','Level out — no leaning sideways!']
+  };
+  const pick = a => a[Math.floor(Math.random()*a.length)];
+
+  // ---------- main loop ----------
+  async function loop(){
+    if(!running) return;
+    try{
+      const poses = await detector.estimatePoses(video);
+      ctx.clearRect(0,0,overlay.width,overlay.height);
+
+      if(poses[0] && grab(poses[0])){
+        if(S.skel) drawSkeleton(poses[0]);
+        const m = metrics();
+
+        if(mode==='calibrating'){
+          calSamples.push(m);
+          const p = Math.min(100, Math.round(calSamples.length/45*100)); // ~3s at 15fps
+          $('calPct').textContent = p+'%';
+          if(p>=100){
+            baseline = {
+              headHeight: avg(calSamples.map(s=>s.headHeight)),
+              lean:       avg(calSamples.map(s=>s.lean)),
+              tilt:       avg(calSamples.map(s=>s.tilt))
+            };
+            mode='calibrated';
+            $('calProgress').style.display='none';
+            $('monBtn').disabled=false; $('monBtn').textContent='Begin watching';
+            setRing('var(--good)'); setStatus('✅','Perfect! Tap Begin watching');
+            chime();
+          }
+        }
+
+        else if(mode==='monitoring'){
+          totalFrames++;
+          const v = judge(m);
+          if(v.good){
+            goodFrames++;
+            if(badSince && Date.now()-badSince>500){} // noop
+            if(alertActive){ alertActive=false; chime(); setStatus('🌟','Much better!'); }
+            badSince=null; stage.classList.remove('flash'); setRing('var(--good)');
+            if(!streakStart) streakStart=Date.now();
+            if(!alertActive && Math.random()<0.001) setStatus('🌟','Looking great!');
+          }else{
+            if(!badSince) badSince=Date.now();
+            streakStart=null;
+            const held=(Date.now()-badSince)/1000;
+            if(held < S.grace){
+              setRing('var(--warn)');
+            }else{
+              setRing('var(--bad)'); stage.classList.add('flash');
+              if(Date.now()-lastAlert > 4000){
+                lastAlert=Date.now(); alertActive=true;
+                const msg=pick(MESSAGES[v.why]||MESSAGES.slump);
+                setStatus('🚨',msg); beep(); speak(msg.replace(/[^\w\s!,-]/g,''));
+              }
+            }
+          }
+          updateStats();
+        }
+      } else if(mode==='monitoring'){
+        setRing('var(--warn)'); setStatus('👀',"I can't see you — come back!");
+        badSince=null; stage.classList.remove('flash');
+      }
+    }catch(e){ /* keep looping */ }
+    requestAnimationFrame(loop);
+  }
+
+  function avg(a){ return a.reduce((x,y)=>x+y,0)/a.length; }
+
+  function updateStats(){
+    if(totalFrames>0) $('pct').textContent = Math.round(goodFrames/totalFrames*100)+'%';
+    const cur = streakStart ? (Date.now()-streakStart)/1000 : 0;
+    bestStreak=Math.max(bestStreak,cur);
+    $('streak').textContent = fmt(cur);
+    const s=(Date.now()-sessionStart)/1000;
+    $('timer').textContent = fmt(s);
+  }
+  function fmt(s){ s=Math.floor(s); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0'); }
+
+  const BONES=[['left_ear','left_shoulder'],['right_ear','right_shoulder'],
+    ['left_shoulder','right_shoulder'],['left_shoulder','left_elbow'],['right_shoulder','right_elbow'],
+    ['left_shoulder','left_hip'],['right_shoulder','right_hip'],['left_hip','right_hip']];
+  function drawSkeleton(pose){
+    ctx.lineWidth=3; ctx.strokeStyle='rgba(125,211,252,.7)'; ctx.fillStyle='rgba(125,211,252,.9)';
+    const pts={}; for(const k of pose.keypoints) if(k.score>0.3) pts[k.name]=k;
+    for(const [a,b] of BONES){ if(pts[a]&&pts[b]){ ctx.beginPath(); ctx.moveTo(pts[a].x,pts[a].y); ctx.lineTo(pts[b].x,pts[b].y); ctx.stroke(); } }
+    for(const n in pts){ ctx.beginPath(); ctx.arc(pts[n].x,pts[n].y,4,0,7); ctx.fill(); }
+  }
+})();
+</script>
+</body>
+</html>
